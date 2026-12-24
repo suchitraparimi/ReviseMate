@@ -73,6 +73,22 @@ public class Topic {
         return status;
     }
 
+    public void setTopicName(String topicName) {
+        this.topicName = topicName;
+    }
+
+    public void setDifficulty(String difficulty) {
+        this.difficulty = difficulty;
+    }
+
+    public void setImportance(String importance) {
+        this.importance = importance;
+    }
+
+    public void setStudyHours(double studyHours) {
+        this.studyHours = studyHours;
+    }
+
     public void setStatus(String status) {
         this.status = status;
     }
