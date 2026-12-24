@@ -1,0 +1,17 @@
+
+# Maven generated files
+target/
+
+# Compiled Java files
+*.class
+
+# IDE settings
+.vscode/
+.idea/
+
+# Operating system files
+.DS_Store
+Thumbs.db
+
+# Temporary files
+*.log
