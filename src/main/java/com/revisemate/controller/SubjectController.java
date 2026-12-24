@@ -1,21 +1,28 @@
-
 package com.revisemate.controller;
 
 import com.revisemate.ThemeManager;
 import com.revisemate.model.Subject;
+import com.revisemate.model.Topic;
 import com.revisemate.repository.SubjectRepository;
+import com.revisemate.repository.TopicRepository;
 
 import javafx.collections.FXCollections;
 import javafx.collections.ObservableList;
 import javafx.geometry.Insets;
 import javafx.scene.control.*;
+import javafx.scene.layout.HBox;
 import javafx.scene.layout.VBox;
 import javafx.scene.paint.Color;
+
+import java.util.List;
 
 public class SubjectController {
 
     private final SubjectRepository repository =
             new SubjectRepository();
+
+    private final TopicRepository topicRepository =
+            new TopicRepository();
 
     private final ObservableList<Subject> subjects =
             FXCollections.observableArrayList();
@@ -24,6 +31,13 @@ public class SubjectController {
 
         VBox layout = new VBox(15);
         layout.setPadding(new Insets(30));
+        populateSubjectScreen(layout);
+        return layout;
+    }
+
+    private void populateSubjectScreen(VBox layout) {
+
+        layout.getChildren().clear();
         layout.setStyle(
             "-fx-background-color: " + ThemeManager.background() + ";"
         );
@@ -49,6 +63,11 @@ public class SubjectController {
         Button addButton = new Button("Add Subject");
         styleButton(addButton);
 
+        Button renameButton = new Button("Rename Selected");
+        styleButton(renameButton);
+
+        HBox formActions = new HBox(10, addButton, renameButton);
+
         ListView<Subject> subjectList = new ListView<>();
         subjectList.setItems(subjects);
         subjectList.setPrefHeight(300);
@@ -72,12 +91,30 @@ public class SubjectController {
                 if (empty || subject == null) {
                     setText(null);
                 } else {
-                    setText(subject.getSubjectName());
+                    List<Topic> subjectTopics =
+                            topicRepository.getTopicsBySubject(subject.getId());
+                    long completedCount = subjectTopics.stream()
+                            .filter(t -> "Completed".equalsIgnoreCase(t.getStatus()))
+                            .count();
+
+                    setText(
+                        subject.getSubjectName()
+                        + "  (" + subjectTopics.size() + " topics"
+                        + " • " + completedCount + " completed)"
+                    );
                 }
 
                 updateCellAppearance(this);
             }
         });
+
+        subjectList.getSelectionModel().selectedItemProperty().addListener(
+            (observable, oldSubject, newSubject) -> {
+                if (newSubject != null) {
+                    subjectInput.setText(newSubject.getSubjectName());
+                }
+            }
+        );
 
         addButton.setOnAction(event -> {
 
@@ -88,6 +125,11 @@ public class SubjectController {
                 return;
             }
 
+            if (repository.subjectExists(name)) {
+                showMessage("This subject already exists.");
+                return;
+            }
+
             Subject subject = new Subject(name);
 
             repository.addSubject(subject);
@@ -95,6 +137,37 @@ public class SubjectController {
             subjectInput.clear();
 
             loadSubjects();
+        });
+
+        renameButton.setOnAction(event -> {
+
+            Subject selected = subjectList.getSelectionModel()
+                    .getSelectedItem();
+
+            if (selected == null) {
+                showMessage("Please select a subject to rename.");
+                return;
+            }
+
+            String newName = subjectInput.getText().trim();
+
+            if (newName.isEmpty()) {
+                showMessage("Please enter a new subject name.");
+                return;
+            }
+
+            if (!newName.equalsIgnoreCase(selected.getSubjectName())
+                    && repository.subjectExists(newName)) {
+                showMessage("Another subject with that name already exists.");
+                return;
+            }
+
+            if (repository.updateSubject(selected.getId(), newName)) {
+                subjectInput.clear();
+                loadSubjects();
+            } else {
+                showMessage("Unable to rename subject.");
+            }
         });
 
         Button viewTopicsButton = new Button("View Topics");
@@ -114,7 +187,8 @@ public class SubjectController {
 
             VBox topicScreen = topicController.createTopicScreen(
                 selected.getId(),
-                selected.getSubjectName()
+                selected.getSubjectName(),
+                () -> populateSubjectScreen(layout)
             );
 
             layout.getChildren().setAll(topicScreen);
@@ -133,24 +207,34 @@ public class SubjectController {
                 return;
             }
 
-            repository.deleteSubject(selected.getId());
+            Alert confirm = new Alert(Alert.AlertType.CONFIRMATION);
+            confirm.setTitle("Delete Subject");
+            confirm.setHeaderText("Delete \"" + selected.getSubjectName() + "\"?");
+            confirm.setContentText(
+                "Deleting this subject will also remove its topics and scheduled exams."
+            );
 
-            loadSubjects();
+            confirm.showAndWait().ifPresent(response -> {
+                if (response == ButtonType.OK) {
+                    repository.deleteSubject(selected.getId());
+                    subjectInput.clear();
+                    loadSubjects();
+                }
+            });
         });
+
+        HBox listActions = new HBox(10, viewTopicsButton, deleteButton);
 
         layout.getChildren().addAll(
             heading,
             subtitle,
             subjectInput,
-            addButton,
+            formActions,
             subjectList,
-            viewTopicsButton,
-            deleteButton
+            listActions
         );
 
         loadSubjects();
-
-        return layout;
     }
 
     private void updateCellAppearance(ListCell<Subject> cell) {
@@ -165,13 +249,15 @@ public class SubjectController {
         if (cell.isSelected()) {
 
             cell.setStyle(
-                "-fx-background-color: #777777;" +
+                "-fx-background-color: " + ThemeManager.accent() + ";" +
                 "-fx-background-radius: 5;" +
                 "-fx-padding: 7 10 7 10;" +
                 "-fx-font-weight: bold;"
             );
 
-            cell.setTextFill(Color.WHITE);
+            cell.setTextFill(
+                Color.web(ThemeManager.isDarkMode() ? "#202522" : "#3B302A")
+            );
 
         } else {
 
@@ -196,12 +282,14 @@ public class SubjectController {
     private void styleInput(TextField input) {
 
         input.setStyle(
+            "-fx-background-color: " + ThemeManager.cardBackground() + ";" +
             "-fx-control-inner-background: " +
             ThemeManager.cardBackground() + ";" +
             "-fx-text-fill: " + ThemeManager.text() + ";" +
             "-fx-prompt-text-fill: " + ThemeManager.mutedText() + ";" +
             "-fx-border-color: " + ThemeManager.border() + ";" +
-            "-fx-background-radius: 8;"
+            "-fx-background-radius: 8;" +
+            "-fx-border-radius: 8;"
         );
     }
 
